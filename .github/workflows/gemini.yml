@@ -13,6 +13,7 @@ jobs:
   calistir:
     if: contains(github.event.comment.body, '@gemini-cli')
     runs-on: ubuntu-latest
+    timeout-minutes: 4
     steps:
       - name: Depoyu indir
         uses: actions/checkout@v4
@@ -26,7 +27,7 @@ jobs:
           GEMINI_CLI_TRUST_WORKSPACE: "true"
           PROMPT: ${{ github.event.comment.body }}
         run: |
-          gemini --skip-trust --yolo -p "$PROMPT"
+          gemini --skip-trust --yolo --output-format stream-json -p "$PROMPT"
           git config user.name "gemini-bot"
           git config user.email "gemini-bot@https://github.com"
           BRANCH="gemini-adim-1-$(date +%s)"
