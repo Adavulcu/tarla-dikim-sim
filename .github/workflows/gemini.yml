@@ -13,12 +13,21 @@ jobs:
   calistir:
     if: contains(github.event.comment.body, '@gemini-cli')
     runs-on: ubuntu-latest
+    env:
+      GEMINI_CLI_TRUST_WORKSPACE: "true"
+      GEMINI_TRUST_WORKSPACE: "true"
     steps:
       - name: Depoyu indir
         uses: actions/checkout@v4
+
+      - name: Klasore guven izni ver
+        run: |
+          mkdir -p "$HOME/.gemini"
+          printf '{"%s":"TRUST_FOLDER"}\n' "$GITHUB_WORKSPACE" > "$HOME/.gemini/trustedFolders.json"
 
       - name: Gemini calistir
         uses: google-github-actions/run-gemini-cli@v0
         with:
           gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
           prompt: ${{ github.event.comment.body }}
+
