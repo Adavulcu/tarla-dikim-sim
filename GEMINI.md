@@ -20,11 +20,11 @@ dikilecek ağaçları sade bir 2D planda göstermek ve paylaşılabilir çıktı
    - Çekme payı içinde kalan alana ağaç dikilmez.
 3. Parsel içi engeller:
    - Kullanıcı su deposu, kuyu vb. görünmeyen engelleri parsel içine çizebilir
-     ve her engel için ayrı çekme payı tanımlayabilir.
+     (daire, dikdörtgen veya çok köşeli) ve her engel için ayrı çekme payı tanımlayabilir.
    - Engel ve engel çekme payı içine ağaç dikilmez.
 4. Çift yaslanma hattı ve dikim düzeni:
    - Dikim ağı 2 yaslanma hattı ile tanımlanır; her hat parselin bir kenarı
-     veya kullanıcının iki noktayla çizdiği serbest doğru olabilir.
+     veya sabit orta nişangâh ile iki noktadan çizilen serbest doğru olabilir.
    - Yaslanma hatları ilk sıranın zorunlu yeri değil, dikim hatlarının
      doğrultusunu belirler.
    - Standart dikim düzenleri (kare/dikdörtgen ve üçgen/şaşırtmalı),
@@ -44,6 +44,16 @@ dikilecek ağaçları sade bir 2D planda göstermek ve paylaşılabilir çıktı
 3. İki yaslanma hattının doğrultusunda dikim hatları üretilir; yalnızca geçerli
    dikim alanı içinde kalan kesişim noktaları ağaç konumu olarak işaretlenir.
 
-## Görsel İlkeler
-- Sade, yüksek kontrastlı açık zemin; gereksiz süsleme yok.
-- Dikim hatları görünür olmalı ve kesişim noktalarında ağaç sembolü bulunmalı.
+## Arayüz ve Kullanılabilirlik İlkeleri
+- Yaşlı kullanıcı dostu: yüksek kontrastlı açık zemin, iri Türkçe yazı,
+  her düğmede simge + açık metin etiketi ve `Geri Al` düğmesi.
+- Üstte kontroller, altta 2D parsel tuvali: sayı girişleri ve 4 numaralı ana
+  düğme ekranın üst yarısında durur (klavye açıldığında kapanmaz).
+- Sayısal alanlarda varsayılan olarak `[-]` ve `[+]` adım düğmeleri kullanılır.
+- Tuval görüntü düğmeleri açık Türkçe etiketlidir: `Yakınlaştır`, `Uzaklaştır`, `Tümünü Gör`.
+- Hassas nokta seçimi (çizgi ve engel): ekran ortasında sabit nişangâh (`+`),
+  altta haritayı kaydırıp üstteki düğmeyle nokta onaylama, açılıp kapanabilen
+  köşe/kenar mıknatısı ve çizgi/engel sonrası `[- 1°]` / `[+ 1°]` açı ince ayarı.
+- Paylaşım ve kayıt ekranı (`4. Kaydet / PDF`) yan panel olarak açılır:
+  `PDF Gönder`, `GeoJSON / CSV Al`, `Denemeyi Kaydet`, `Paneli Kapat`.
+- Tuvalde dikim hatları görünür olmalı ve kesişim noktalarında ağaç sembolü bulunmalı.
