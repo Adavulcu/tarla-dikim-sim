@@ -13,6 +13,9 @@ dikilecek ağaçları sade bir 2D planda göstermek ve paylaşılabilir çıktı
 ## Temel İşlevler (MVP)
 1. Parsel girişi:
    - TKGM GeoJSON (`.geojson` / `.json`), `[boylam, enlem]` (WGS84).
+   - Birden fazla bitişik parsel (tek dosyada çoklu Feature veya ayrı dosyalar)
+     tek ortak dış sınırda birleştirilebilir; ortak iç kenarlara çekme payı
+     uygulanmaz, bitişik olmayan parsellerde kullanıcıya açık uyarı verilir.
    - Deneme için yerleşik 1 adet örnek parsel.
 2. Kenar çekme payı:
    - Genel varsayılan değer girilebilir; kullanıcı her parsel kenarı için
