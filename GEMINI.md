@@ -47,7 +47,7 @@ dikilecek ağaçları sade bir 2D planda göstermek ve paylaşılabilir çıktı
 3. İki yaslanma hattının doğrultusunda dikim hatları üretilir; yalnızca geçerli
    dikim alanı içinde kalan kesişim noktaları ağaç konumu olarak işaretlenir.
 
-## Arayüz ve Kullanılabilirlik İlkeleri
+## Arayüz, Görünüm ve Kullanılabilirlik İlkeleri
 - Yaşlı kullanıcı dostu: yüksek kontrastlı açık zemin, iri Türkçe yazı,
   her düğmede simge + açık metin etiketi ve `Geri Al` düğmesi.
 - Üstte kontroller, altta 2D parsel tuvali: sayı girişleri ve 4 numaralı ana
@@ -59,4 +59,12 @@ dikilecek ağaçları sade bir 2D planda göstermek ve paylaşılabilir çıktı
   köşe/kenar mıknatısı ve çizgi/engel sonrası `[- 1°]` / `[+ 1°]` açı ince ayarı.
 - Paylaşım ve kayıt ekranı (`4. Kaydet / PDF`) yan panel olarak açılır:
   `PDF Gönder`, `GeoJSON / CSV Al`, `Denemeyi Kaydet`, `Paneli Kapat`.
-- Tuvalde dikim hatları görünür olmalı ve kesişim noktalarında ağaç sembolü bulunmalı.
+- Çizgi ve sembol hiyerarşisi: parsel dış sınırı kalın düz siyah, çekme payları
+  kesikli kırmızı-turuncu, yaslanma hatları orta kalınlıkta mavi, dikim sıra
+  çizgileri ince düz çizgi; ağaç sembolü ortasında küçük merkez noktası bulunan
+  koyu yeşil daire + ince beyaz dış halka. Sıra başlarında `S1`, `S2` etiketi
+  (yakınlaştırıldığında ve PDF'te) gösterilir.
+- Görünüm ayarları (cihazda saklanır): sıra çizgileri, ağaç sembolleri,
+  çekme payları, yaslanma hatları, engeller ve sıra başı numaraları için
+  `Açık / Kapalı` anahtarları; arka plan, ağaç sembolü ve sıra çizgisi için
+  yüksek kontrastlı hazır renk seçenekleri ve `Varsayılan Görünüme Dön` düğmesi.

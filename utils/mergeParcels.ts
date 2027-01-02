@@ -922,12 +922,12 @@ function traceBoundaryRings(vertices: LocalPoint[], edges: DirectedEdge[]): Loca
       ring.push(vertices[currentEdge.from]);
       steps++;
 
-      const nextVertexId = currentEdge.to;
+      const nextVertexId: number = currentEdge.to;
       if (nextVertexId === startEdge.from) {
         break;
       }
 
-      const candidates = (outgoing.get(nextVertexId) ?? []).filter((e) => !e.used);
+      const candidates: DirectedEdge[] = (outgoing.get(nextVertexId) ?? []).filter((e) => !e.used);
       if (candidates.length === 0) {
         break;
       }
