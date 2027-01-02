@@ -69,6 +69,20 @@ export interface ParcelCanvasProps {
   onCenterChange?: (point: LocalPoint) => void;
   /** Üst parsel/düzen değiştiğinde otomatik "Tümünü Gör" yapmak için anahtar. */
   fitKey?: string;
+  /** Vurgulanacak parsel dış kenar indeksi (0 tabanlı). */
+  highlightedEdgeIndex?: number | null;
+  /** Parsel dış kenar etiketlerini (K1, K2...) göster. */
+  showEdgeLabels?: boolean;
+  /** Mıknatıs yapışma hedef noktası (varsa tuvalde halka ile gösterilir). */
+  snappedPoint?: LocalPoint | null;
+  /** Çizim sırasındaki geçici noktalar (engel veya serbest hat önizlemesi). */
+  draftPoints?: LocalPoint[];
+  /** Geçici çizim önizleme şekli. */
+  draftShape?: 'line' | 'polygon' | 'circle' | 'rectangle' | null;
+  /** Canlı önizlemede ikinci nokta olarak kullanılacak hedef nokta (genelde nişangâh). */
+  draftCursorPoint?: LocalPoint | null;
+  /** Listedeki seçili engeli vurgulamak için kimlik. */
+  highlightedObstacleId?: string | null;
 }
 
 function signedRingArea(ring: LocalRing): number {
@@ -435,6 +449,13 @@ export function ParcelCanvas({
   showCrosshair = false,
   onCenterChange,
   fitKey,
+  highlightedEdgeIndex = null,
+  showEdgeLabels = false,
+  snappedPoint = null,
+  draftPoints,
+  draftShape = null,
+  draftCursorPoint = null,
+  highlightedObstacleId = null,
 }: ParcelCanvasProps) {
   const palette = useMemo(() => resolveCanvasPalette(appearance), [appearance]);
   const obstacles = settings.obstacles ?? [];
@@ -728,6 +749,41 @@ export function ParcelCanvas({
     [layout.lines]
   );
 
+  // Dış kenar orta noktaları ve K1, K2... etiket verisi.
+  const outerEdgeItems = useMemo(() => {
+    const outer = parcel.localPolygons[0]?.outer ?? [];
+    return outer.map((start, idx) => {
+      const end = outer[(idx + 1) % outer.length];
+      return {
+        index: idx,
+        label: `K${idx + 1}`,
+        start,
+        end,
+        mid: {
+          x: (start.x + end.x) * 0.5,
+          y: (start.y + end.y) * 0.5,
+        },
+      };
+    });
+  }, [parcel]);
+
+  // Çizim sırasındaki geçici çokgen veya dikdörtgen önizleme halkası.
+  const draftPreviewPoints = useMemo<LocalPoint[]>(() => {
+    if (!draftPoints || draftPoints.length === 0) return [];
+    if (draftShape === 'rectangle' && draftPoints.length === 1 && draftCursorPoint) {
+      const a = draftPoints[0];
+      const b = draftCursorPoint;
+      return [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }];
+    }
+    if (draftShape === 'line' && draftPoints.length === 1 && draftCursorPoint) {
+      return [draftPoints[0], draftCursorPoint];
+    }
+    if (draftShape === 'polygon' && draftCursorPoint) {
+      return [...draftPoints, draftCursorPoint];
+    }
+    return draftPoints;
+  }, [draftPoints, draftShape, draftCursorPoint]);
+
   return (
     <View style={styles.wrapper}>
       <View
@@ -817,8 +873,16 @@ export function ParcelCanvas({
                       cy={-obstacle.center.y}
                       r={Math.max(obstacle.radius, px(3))}
                       fill={palette.obstacleFill}
-                      stroke={palette.obstacleStroke}
-                      strokeWidth={px(1.8)}
+                      stroke={
+                        highlightedObstacleId && obstacle.id === highlightedObstacleId
+                          ? '#D97706'
+                          : palette.obstacleStroke
+                      }
+                      strokeWidth={
+                        highlightedObstacleId && obstacle.id === highlightedObstacleId
+                          ? px(3.4)
+                          : px(1.8)
+                      }
                     />
                     <SvgText
                       x={center.x}
@@ -855,8 +919,16 @@ export function ParcelCanvas({
                     <Path
                       d={innerPath}
                       fill={palette.obstacleFill}
-                      stroke={palette.obstacleStroke}
-                      strokeWidth={px(1.8)}
+                      stroke={
+                        highlightedObstacleId && obstacle.id === highlightedObstacleId
+                          ? '#D97706'
+                          : palette.obstacleStroke
+                      }
+                      strokeWidth={
+                        highlightedObstacleId && obstacle.id === highlightedObstacleId
+                          ? px(3.4)
+                          : px(1.8)
+                      }
                     />
                     <SvgText
                       x={center.x}
@@ -892,8 +964,16 @@ export function ParcelCanvas({
                   <Path
                     d={innerPath}
                     fill={palette.obstacleFill}
-                    stroke={palette.obstacleStroke}
-                    strokeWidth={px(1.8)}
+                    stroke={
+                      highlightedObstacleId && obstacle.id === highlightedObstacleId
+                        ? '#D97706'
+                        : palette.obstacleStroke
+                    }
+                    strokeWidth={
+                      highlightedObstacleId && obstacle.id === highlightedObstacleId
+                        ? px(3.4)
+                        : px(1.8)
+                    }
                   />
                   <SvgText
                     x={center.x}
@@ -1020,6 +1100,109 @@ export function ParcelCanvas({
               strokeLinejoin="round"
             />
           ))}
+
+          {/* Seçili kenar vurgusu ve K1, K2... kenar etiketleri */}
+          {highlightedEdgeIndex !== null &&
+            outerEdgeItems[highlightedEdgeIndex] && (
+              <Line
+                x1={outerEdgeItems[highlightedEdgeIndex].start.x}
+                y1={-outerEdgeItems[highlightedEdgeIndex].start.y}
+                x2={outerEdgeItems[highlightedEdgeIndex].end.x}
+                y2={-outerEdgeItems[highlightedEdgeIndex].end.y}
+                stroke="#D97706"
+                strokeWidth={px(5.4)}
+                strokeLinecap="round"
+              />
+            )}
+
+          {showEdgeLabels &&
+            outerEdgeItems.map((edge) => {
+              const isSelected = highlightedEdgeIndex === edge.index;
+              return (
+                <G key={`edge-lbl-${edge.index}`}>
+                  <Rect
+                    x={edge.mid.x - px(13)}
+                    y={-edge.mid.y - px(9)}
+                    width={px(26)}
+                    height={px(18)}
+                    rx={px(5)}
+                    fill={isSelected ? '#D97706' : palette.labelBg}
+                    stroke={isSelected ? '#78350F' : palette.labelBorder}
+                    strokeWidth={px(isSelected ? 2 : 1.3)}
+                  />
+                  <SvgText
+                    x={edge.mid.x}
+                    y={-edge.mid.y + px(3.5)}
+                    fill={isSelected ? '#FFFFFF' : palette.labelText}
+                    fontSize={px(10.5)}
+                    fontWeight="900"
+                    textAnchor="middle"
+                  >
+                    {edge.label}
+                  </SvgText>
+                </G>
+              );
+            })}
+
+          {/* Geçici çizim önizlemesi (serbest hat veya engel köşeleri) */}
+          {draftPreviewPoints.length >= 2 && (
+            <Path
+              d={
+                draftShape === 'line'
+                  ? `M${draftPreviewPoints[0].x.toFixed(2)},${(-draftPreviewPoints[0].y).toFixed(2)} L${draftPreviewPoints[1].x.toFixed(2)},${(-draftPreviewPoints[1].y).toFixed(2)}`
+                  : ringToSvgPath(draftPreviewPoints)
+              }
+              fill={draftShape === 'line' ? 'none' : 'rgba(217, 119, 6, 0.22)'}
+              stroke="#D97706"
+              strokeWidth={px(2.6)}
+              strokeDasharray={`${px(6)},${px(4)}`}
+              strokeLinejoin="round"
+            />
+          )}
+
+          {draftPoints &&
+            draftPoints.map((pt, idx) => (
+              <G key={`draft-pt-${idx}`}>
+                <Circle
+                  cx={pt.x}
+                  cy={-pt.y}
+                  r={px(6)}
+                  fill="#D97706"
+                  stroke="#FFFFFF"
+                  strokeWidth={px(2)}
+                />
+                <SvgText
+                  x={pt.x}
+                  y={-pt.y - px(9)}
+                  fill="#92400E"
+                  fontSize={px(10)}
+                  fontWeight="900"
+                  textAnchor="middle"
+                >
+                  {idx + 1}
+                </SvgText>
+              </G>
+            ))}
+
+          {/* Mıknatıs yapışma halkası */}
+          {snappedPoint && (
+            <G>
+              <Circle
+                cx={snappedPoint.x}
+                cy={-snappedPoint.y}
+                r={px(11)}
+                fill="rgba(29, 78, 216, 0.16)"
+                stroke="#1D4ED8"
+                strokeWidth={px(2.2)}
+              />
+              <Circle
+                cx={snappedPoint.x}
+                cy={-snappedPoint.y}
+                r={px(3.5)}
+                fill="#1D4ED8"
+              />
+            </G>
+          )}
 
           {/* Ağaç sembolleri: ince beyaz dış halka + seçili renk daire + küçük merkez nokta */}
           {appearance.visibility.treeSymbols &&

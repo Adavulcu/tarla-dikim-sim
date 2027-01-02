@@ -9,9 +9,18 @@ import {
   Text,
   View,
 } from 'react-native';
-import * as DocumentPicker from 'expo-document-picker';
-import { File } from 'expo-file-system';
 import { ParcelCanvas } from './components/ParcelCanvas';
+import {
+  BoundaryObstacleScreen,
+} from './components/BoundaryObstacleScreen';
+import {
+  DirectionSpacingScreen,
+} from './components/DirectionSpacingScreen';
+import {
+  ParcelPickerScreen,
+  type PickedParcelItem,
+} from './components/ParcelPickerScreen';
+import { SavedPlansScreen } from './components/SavedPlansScreen';
 import {
   ShareSidePanel,
   type SidePanelView,
@@ -27,10 +36,10 @@ import type { Parcel } from './types/parcel';
 import type { SavedPlan } from './types/savedPlan';
 import { parseParcelGeoJson } from './utils/geojson';
 import { calculateLayout, findBestOffset } from './utils/layout';
-import { mergeAdjacentParcels } from './utils/mergeParcels';
 import { SAMPLE_PARCEL_GEOJSON } from './utils/sampleParcel';
+import { computeParcelAreaM2 } from './utils/snap';
 
-type ActiveScreen = 'main' | 'boundary' | 'direction';
+type ActiveScreen = 'main' | 'parcel' | 'boundary' | 'direction' | 'saved';
 
 interface PlanSnapshot {
   parcel: Parcel;
@@ -176,8 +185,28 @@ const EMPTY_LAYOUT: LayoutResult = {
  * Kontroller ekranın üst yarısında, 2D parsel tuvali alt kısımda konumlanır;
  * sayısal ayarlar klavye açmadan [-] ve [+] düğmeleriyle yapılır.
  */
+function createInitialPickedItems(parcel: Parcel): PickedParcelItem[] {
+  const parts: string[] = [];
+  if (parcel.properties.il) parts.push(String(parcel.properties.il).trim());
+  if (parcel.properties.ilce) parts.push(String(parcel.properties.ilce).trim());
+  if (parcel.properties.mahalle) parts.push(String(parcel.properties.mahalle).trim());
+  return [
+    {
+      id: 'sample-142-8',
+      label: formatParcelTitle(parcel, extractParcelLabels(parcel)),
+      subLabel: parts.join(' / '),
+      areaM2: computeParcelAreaM2(parcel),
+      sourceName: 'Yerleşik Örnek Parsel',
+      parcel,
+    },
+  ];
+}
+
 export default function App() {
   const [current, setCurrent] = useState<PlanSnapshot>(createInitialState);
+  const [pickedItems, setPickedItems] = useState<PickedParcelItem[]>(() =>
+    createInitialPickedItems(createInitialState().parcel)
+  );
   const [history, setHistory] = useState<PlanSnapshot[]>([]);
   const [appearance, setAppearance] = useState<AppearanceSettings>(
     DEFAULT_APPEARANCE_SETTINGS
@@ -337,144 +366,115 @@ export default function App() {
     }, 20);
   };
 
-  // TKGM GeoJSON dosyası seçimi (çoklu bitişik parsel birleştirme destekli).
-  const handlePickParcel = async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/json', 'application/geo+json', '*/*'],
-        multiple: true,
-        copyToCacheDirectory: true,
-      });
-
-      if (result.canceled || result.assets.length === 0) {
-        return;
-      }
-
-      const rawContents: string[] = [];
-      for (const asset of result.assets) {
-        if (asset.file) {
-          rawContents.push(await asset.file.text());
-        } else {
-          const localFile = new File(asset.uri);
-          rawContents.push(await localFile.text());
-        }
-      }
-
-      let nextParcel: Parcel;
-      let nextLabels: string[];
-
-      if (rawContents.length > 1) {
-        const merged = mergeAdjacentParcels(rawContents);
-        if (!merged.ok) {
-          Alert.alert('Bitişik Olmayan Parsel', merged.warning);
-          return;
-        }
-        nextParcel = merged.parcel;
-        nextLabels = merged.parcelLabels;
-      } else {
-        const parsed = parseParcelGeoJson(rawContents[0]);
-        nextParcel = parsed;
-        nextLabels = extractParcelLabels(parsed);
-      }
-
+  // Parsel seçim ekranından tekil veya birleştirilmiş parsel plana uygulandığında çalışır.
+  const handleApplyParcel = useCallback(
+    (nextParcel: Parcel, nextLabels: string[], parcelKey: string) => {
       const [primaryEdge, secondaryEdge] = pickDefaultReferenceEdges(nextParcel);
-      setHistory((prevHistory) => [...prevHistory.slice(-24), current]);
-      setCurrent({
-        parcel: nextParcel,
-        parcelLabels: nextLabels,
-        parcelKey: `parcel-${Date.now()}`,
-        settings: {
-          ...cloneSettings(current.settings),
-          primaryLine: { type: 'edge', edgeIndex: primaryEdge },
-          secondaryLine: { type: 'edge', edgeIndex: secondaryEdge },
-          setbacks: { defaultMargin: current.settings.setbacks.defaultMargin },
-          obstacles: [],
-          offset: { rowOffset: 0, treeOffset: 0 },
-        },
+      setCurrent((prev) => {
+        setHistory((prevHistory) => [...prevHistory.slice(-24), prev]);
+        return {
+          parcel: nextParcel,
+          parcelLabels: nextLabels,
+          parcelKey,
+          settings: {
+            ...cloneSettings(prev.settings),
+            primaryLine: { type: 'edge', edgeIndex: primaryEdge },
+            secondaryLine: { type: 'edge', edgeIndex: secondaryEdge },
+            setbacks: { defaultMargin: prev.settings.setbacks.defaultMargin },
+            obstacles: [],
+            offset: { rowOffset: 0, treeOffset: 0 },
+          },
+        };
       });
       setInfoBanner(
         `Parsel yüklendi: ${formatParcelTitle(nextParcel, nextLabels)}.`
       );
-    } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'GeoJSON dosyası okunurken bir hata oluştu.';
-      Alert.alert('Parsel Okunamadı', message);
-    }
-  };
+      setActiveScreen('main');
+    },
+    []
+  );
 
-  const handleLoadSavedPlan = (plan: SavedPlan) => {
-    setHistory((prevHistory) => [...prevHistory.slice(-24), current]);
-    setCurrent((prev) => ({
-      ...prev,
-      settings: {
-        primaryLine: plan.planting.primaryLine,
-        secondaryLine: plan.planting.secondaryLine,
-        pattern: plan.planting.pattern,
-        rowSpacing: plan.planting.rowSpacing,
-        treeSpacing: plan.planting.treeSpacing,
-        setbacks: {
-          defaultMargin: plan.setbacks.defaultMargin,
-          byEdge: plan.setbacks.byEdge
-            ? { ...plan.setbacks.byEdge }
-            : undefined,
+  const handleLoadSavedPlan = useCallback((plan: SavedPlan) => {
+    setCurrent((prev) => {
+      setHistory((prevHistory) => [...prevHistory.slice(-24), prev]);
+      return {
+        ...prev,
+        settings: {
+          primaryLine: plan.planting.primaryLine,
+          secondaryLine: plan.planting.secondaryLine,
+          pattern: plan.planting.pattern,
+          rowSpacing: plan.planting.rowSpacing,
+          treeSpacing: plan.planting.treeSpacing,
+          setbacks: {
+            defaultMargin: plan.setbacks.defaultMargin,
+            byEdge: plan.setbacks.byEdge
+              ? { ...plan.setbacks.byEdge }
+              : undefined,
+          },
+          obstacles: [...plan.obstacles],
+          offset: { ...plan.result.offset },
         },
-        obstacles: [...plan.obstacles],
-        offset: { ...plan.result.offset },
-      },
-    }));
+      };
+    });
     setInfoBanner(`Kayıt yüklendi: ${plan.title}.`);
-  };
+    setActiveScreen('main');
+  }, []);
 
   const openSidePanel = (targetView: SidePanelView) => {
     setPanelInitialView(targetView);
     setPanelVisible(true);
   };
 
-  // Yer tutucu ekranlar ("1. Sınır ve Engel" ve "2. Yön ve Aralık").
-  if (activeScreen === 'boundary' || activeScreen === 'direction') {
-    const isBoundary = activeScreen === 'boundary';
+  // Gerçek düzenleyici ekranlar
+  if (activeScreen === 'parcel') {
     return (
-      <View style={styles.root}>
-        <StatusBar barStyle="dark-content" />
-        <View style={styles.placeholderHeader}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.backToPlanBtn,
-              pressed && styles.btnPressed,
-            ]}
-            onPress={() => setActiveScreen('main')}
-          >
-            <Text style={styles.backToPlanText}>← Plana Dön</Text>
-          </Pressable>
-          <Text style={styles.placeholderTitle}>
-            {isBoundary ? '1. Sınır ve Engel' : '2. Yön ve Aralık'}
-          </Text>
-        </View>
+      <ParcelPickerScreen
+        selectedItems={pickedItems}
+        onSelectedItemsChange={setPickedItems}
+        onApplyParcel={handleApplyParcel}
+        onBack={() => setActiveScreen('main')}
+      />
+    );
+  }
 
-        <View style={styles.placeholderBody}>
-          <View style={styles.placeholderCard}>
-            <Text style={styles.placeholderCardTitle}>
-              {isBoundary
-                ? 'Sınır ve Engel Düzenleme'
-                : 'Yaslanma Hatları ve Açı İnce Ayarı'}
-            </Text>
-            <Text style={styles.placeholderCardText}>
-              {isBoundary
-                ? 'Bu bölümde her parsel kenarı için ayrı çekme payı tanımlayabilecek ve sabit orta nişangâh (+) ile parsel içine daire, dikdörtgen veya çok köşeli engel çizebileceksiniz.'
-                : 'Bu bölümde 1. ve 2. yaslanma hatlarını parsel kenarından seçebilecek veya sabit orta nişangâh (+) ile serbest doğru çizip [- 1°] / [+ 1°] düğmeleriyle açı ince ayarı yapabileceksiniz.'}
-            </Text>
-            <View style={styles.placeholderHintBox}>
-              <Text style={styles.placeholderHintText}>
-                Nişangâhlı düzenleme bir sonraki adımda bu ekrana eklenecek.
-                Şimdilik üstteki kontrollerden sıra arası, sıra üzeri, düzen ve
-                genel çekme payını değiştirebilirsiniz.
-              </Text>
-            </View>
-          </View>
-        </View>
-      </View>
+  if (activeScreen === 'boundary') {
+    return (
+      <BoundaryObstacleScreen
+        parcel={current.parcel}
+        settings={current.settings}
+        layout={layout}
+        appearance={appearance}
+        canUndo={history.length > 0}
+        onUndo={handleUndo}
+        onUpdateSettings={updateSettings}
+        onBack={() => setActiveScreen('main')}
+        fitKey={current.parcelKey}
+      />
+    );
+  }
+
+  if (activeScreen === 'direction') {
+    return (
+      <DirectionSpacingScreen
+        parcel={current.parcel}
+        settings={current.settings}
+        layout={layout}
+        appearance={appearance}
+        canUndo={history.length > 0}
+        onUndo={handleUndo}
+        onUpdateSettings={updateSettings}
+        onBack={() => setActiveScreen('main')}
+        fitKey={current.parcelKey}
+      />
+    );
+  }
+
+  if (activeScreen === 'saved') {
+    return (
+      <SavedPlansScreen
+        onLoadPlan={handleLoadSavedPlan}
+        onBack={() => setActiveScreen('main')}
+      />
     );
   }
 
@@ -496,7 +496,7 @@ export default function App() {
             styles.topBarButton,
             pressed && styles.btnPressed,
           ]}
-          onPress={handlePickParcel}
+          onPress={() => setActiveScreen('parcel')}
         >
           <Text style={styles.topBarButtonText}>📂 Parsel Seç</Text>
         </Pressable>
@@ -523,7 +523,7 @@ export default function App() {
             styles.recordsButton,
             pressed && styles.btnPressed,
           ]}
-          onPress={() => openSidePanel('saved')}
+          onPress={() => setActiveScreen('saved')}
         >
           <Text style={[styles.topBarButtonText, styles.recordsButtonText]}>
             🗂️ Kayıtlar
@@ -1022,72 +1022,5 @@ const styles = StyleSheet.create({
   btnPressed: {
     opacity: 0.75,
     transform: [{ scale: 0.98 }],
-  },
-  placeholderHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingBottom: 12,
-    borderBottomWidth: 2,
-    borderBottomColor: '#111827',
-    backgroundColor: '#FFFFFF',
-  },
-  backToPlanBtn: {
-    minHeight: 46,
-    paddingHorizontal: 14,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#111827',
-    backgroundColor: '#EFF6FF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backToPlanText: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#1E3A8A',
-  },
-  placeholderTitle: {
-    flex: 1,
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#111827',
-  },
-  placeholderBody: {
-    flex: 1,
-    padding: 16,
-  },
-  placeholderCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 2,
-    borderColor: '#111827',
-    borderRadius: 14,
-    padding: 18,
-    gap: 12,
-  },
-  placeholderCardTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#111827',
-  },
-  placeholderCardText: {
-    fontSize: 17,
-    fontWeight: '600',
-    lineHeight: 25,
-    color: '#1F2937',
-  },
-  placeholderHintBox: {
-    backgroundColor: '#FFFBEB',
-    borderWidth: 2,
-    borderColor: '#B45309',
-    borderRadius: 10,
-    padding: 12,
-  },
-  placeholderHintText: {
-    fontSize: 15,
-    fontWeight: '700',
-    lineHeight: 22,
-    color: '#92400E',
   },
 });
